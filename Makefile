@@ -8,7 +8,7 @@ GO_PACKAGES = $(shell go list ./... 2>/dev/null)
 on_packages = $(if $(GO_PACKAGES),$(1),echo "$@: no Go packages yet, skipped")
 
 .DEFAULT_GOAL := help
-.PHONY: help fmt fmt-check vet lint test cover-check check build up down
+.PHONY: help fmt fmt-check vet lint test cover-check check build up down e2e
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -41,3 +41,6 @@ up: ## Build and start the stack (PostgreSQL + API) in the foreground
 
 down: ## Stop and remove the stack's containers
 	@./run down
+
+e2e: ## Run the end-to-end tests against a fresh stack, torn down afterwards
+	@sh scripts/e2e.sh
