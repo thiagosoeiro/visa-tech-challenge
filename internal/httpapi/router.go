@@ -39,6 +39,7 @@ func NewRouter(service Ledger, logger *slog.Logger) http.Handler {
 
 	router.POST("/accounts", h.createAccount)
 	router.GET("/accounts/:accountId", h.getAccount)
+	router.POST("/transactions", h.createTransaction)
 	return router
 }
 
