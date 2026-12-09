@@ -38,6 +38,8 @@ func (r accountRow) toAccount() (ledger.Account, error) {
 	return ledger.Account{ID: r.ID, DocumentNumber: document}, nil
 }
 
+var _ ledger.AccountRepository = (*AccountRepository)(nil) // satisfies the ledger port
+
 // AccountRepository stores and loads accounts.
 type AccountRepository struct {
 	db *bun.DB
