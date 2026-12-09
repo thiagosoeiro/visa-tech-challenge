@@ -1,0 +1,31 @@
+version: "2"
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused; all kept.
+  default: standard
+  enable:
+    - bodyclose     # unclosed HTTP response bodies leak connections (handlers, e2e tests)
+    - errorlint     # errors must be compared with errors.Is/As and wrapped with %w
+    - gocritic      # common bugs and simplifications not covered by vet
+    - gosec         # security issues (SQL built from strings, weak randomness, unsafe file modes)
+    - misspell      # typos in comments, messages and docs
+    - nilnil        # forbids the ambiguous `return nil, nil`
+    - revive        # Go style: naming, exported docs, error strings
+    - rowserrcheck  # rows.Err() must be checked after iterating query results
+    - sqlclosecheck # sql.Rows and sql.Stmt must be closed
+    - unparam       # unused or always-constant function parameters
+  settings:
+    gosec:
+      excludes:
+        - G104 # unchecked errors: already reported by errcheck
+    misspell:
+      locale: US
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/thiagosoeiro/visa-tech-challenge
