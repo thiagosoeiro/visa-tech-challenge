@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,6 +32,11 @@ type handler struct {
 func NewRouter(service Ledger, logger *slog.Logger) http.Handler {
 	h := handler{ledger: service, logger: logger}
 
+	// Gin's debug mode writes plain-text banners into the JSON log stream;
+	// GIN_MODE still selects another mode explicitly.
+	if os.Getenv(gin.EnvGinMode) == "" {
+		gin.SetMode(gin.ReleaseMode)
+	}
 	router := gin.New()
 	router.Use(h.logRequests, gin.CustomRecoveryWithWriter(nil, h.recoverPanic))
 	router.NoRoute(func(c *gin.Context) {
