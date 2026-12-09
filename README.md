@@ -189,7 +189,7 @@ Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem det
 - **Idempotency.** A unique, nullable `idempotency_key` column on `transactions` plus a SHA-256 request fingerprint, written in the same insert. `INSERT ... ON CONFLICT DO NOTHING` settles concurrent duplicates, with no extra table or lock. See [ADR-0005](docs/adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md).
 - **Errors.** One table in `internal/httpapi` maps domain errors to statuses. See [ADR-0006](docs/adr/0006-http-error-contract-and-status-codes.md).
 
-All decisions are indexed in [docs/adr](docs/adr/README.md).
+Diagrams of the components, the idempotent `POST /transactions` flow and the database schema are in [docs/architecture.md](docs/architecture.md). All decisions are indexed in [docs/adr](docs/adr/README.md).
 
 ## Assumptions
 
