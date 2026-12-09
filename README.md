@@ -23,6 +23,8 @@ cd visa-tech-challenge
 
 ## API reference
 
+The machine-readable description is [api/openapi.yaml](api/openapi.yaml) (OpenAPI 3.1, checked with `make openapi-lint`).
+
 Requests and responses are JSON. Every example below was run against the stack started by `./run` on an empty database; `Date` and `Content-Length` headers are left out, and `event_date` will show your own clock.
 
 ### `POST /accounts` — create an account
@@ -218,6 +220,7 @@ Run `make help` to list the targets:
 | `make lint` | golangci-lint with the repo's [.golangci.yml](.golangci.yml) |
 | `make check` | Every gate: `fmt-check`, `vet`, `lint`, `test`, `cover-check` |
 | `make e2e` | Start a throwaway stack (project `ledger-e2e`), run the end-to-end suite in `e2e/` against it and tear it down; stop the `./run` stack first, since both use port 8080 |
+| `make openapi-lint` | Lint [api/openapi.yaml](api/openapi.yaml) with a pinned Redocly CLI image (needs Docker) |
 
 Local tools: Go 1.27 and golangci-lint 2.15. CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the same targets, adds the race detector to `make test`, and runs `make e2e` in a separate job.
 

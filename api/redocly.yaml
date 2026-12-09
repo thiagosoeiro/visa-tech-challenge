@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  # The repository has no license file, so the description declares none.
+  info-license: off
+  # The only server is the local stack that ./run starts.
+  no-server-example.com: off

@@ -1,0 +1,385 @@
+openapi: 3.1.0
+info:
+  title: Cardholder transactions API
+  version: 1.0.0
+  summary: Cardholder accounts and the transactions made on them.
+  description: |
+    Amounts are JSON numbers with at most 2 decimal places. They are parsed
+    exactly from their text and never go through a float. The client always
+    sends a positive amount, and the operation type decides the sign that is
+    stored and returned.
+
+    Every error is an RFC 9457 problem details object
+    (`application/problem+json`). See ADR-0006 for the full contract.
+servers:
+  - url: http://localhost:8080
+    description: Local stack started by ./run
+tags:
+  - name: accounts
+    description: Cardholder accounts, one per document number.
+  - name: transactions
+    description: Signed transactions recorded on an account.
+# The API has no authentication (see README, deferred improvements).
+security: []
+
+paths:
+  /accounts:
+    post:
+      tags: [accounts]
+      operationId: createAccount
+      summary: Create an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAccountRequest'
+            example:
+              document_number: '12345678900'
+      responses:
+        '201':
+          description: Account created.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                account_id: 1
+                document_number: '12345678900'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: The document number is already taken by another account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Conflict
+                status: 409
+                detail: 'create account: document number already taken'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          description: The document number is missing, not a string, or not 11 or 14 digits.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                detail: 'invalid document number: must be 11 or 14 digits'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /accounts/{accountId}:
+    get:
+      tags: [accounts]
+      operationId: getAccount
+      summary: Get an account
+      parameters:
+        - name: accountId
+          in: path
+          required: true
+          description: Id of the account; must be a positive integer.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              example:
+                account_id: 1
+                document_number: '12345678900'
+        '400':
+          description: The path id is not a positive integer.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Bad Request
+                status: 400
+                detail: 'invalid account id: must be a positive integer'
+        '404':
+          description: No account has this id.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: about:blank
+                title: Not Found
+                status: 404
+                detail: 'find account 999: account not found'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /transactions:
+    post:
+      tags: [transactions]
+      operationId: createTransaction
+      summary: Create a transaction
+      description: |
+        Records a transaction with the sign its operation type implies:
+        purchases and withdrawals are stored negative, credit vouchers
+        positive. The server sets `event_date` in UTC.
+
+        With an `Idempotency-Key`, the same key and the same content
+        (account, operation type and amount) answer `201` with the original
+        transaction and `Idempotent-Replayed: true`, storing nothing new. The
+        same key with different content is `422`. A request that fails stores
+        nothing, so its key can be used again.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTransactionRequest'
+            examples:
+              purchase:
+                summary: Normal purchase
+                value:
+                  account_id: 1
+                  operation_type_id: 1
+                  amount: 50.00
+              creditVoucher:
+                summary: Credit voucher
+                value:
+                  account_id: 1
+                  operation_type_id: 4
+                  amount: 123.45
+      responses:
+        '201':
+          description: |
+            Transaction created, or the original transaction replayed for a
+            repeated `Idempotency-Key` (then `Idempotent-Replayed` is set).
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+            Idempotent-Replayed:
+              description: Present, with the value `true`, only when the response replays an earlier request.
+              schema:
+                type: string
+                const: 'true'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transaction'
+              examples:
+                purchase:
+                  summary: Normal purchase, stored negative
+                  value:
+                    transaction_id: 1
+                    account_id: 1
+                    operation_type_id: 1
+                    amount: -50.00
+                    event_date: '2026-12-09T05:39:40.324932Z'
+                creditVoucher:
+                  summary: Credit voucher, stored positive
+                  value:
+                    transaction_id: 2
+                    account_id: 1
+                    operation_type_id: 4
+                    amount: 123.45
+                    event_date: '2026-12-09T05:39:40.378204Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          description: |
+            A field is invalid: it has the wrong JSON type (a string amount
+            included), the account id is not positive or names no
+            account, the operation type is unknown, the amount is not a
+            positive number with at most 2 decimal places, or the
+            idempotency key is invalid or was used for a different request.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                invalidAmount:
+                  summary: Too many decimal places
+                  value:
+                    type: about:blank
+                    title: Unprocessable Entity
+                    status: 422
+                    detail: 'invalid amount: must have at most 2 decimal places'
+                keyReused:
+                  summary: Idempotency key used for a different request
+                  value:
+                    type: about:blank
+                    title: Unprocessable Entity
+                    status: 422
+                    detail: idempotency key already used for a different request
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  schemas:
+    CreateAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [document_number]
+      properties:
+        document_number:
+          $ref: '#/components/schemas/DocumentNumber'
+
+    Account:
+      type: object
+      required: [account_id, document_number]
+      properties:
+        account_id:
+          type: integer
+          format: int64
+          minimum: 1
+        document_number:
+          $ref: '#/components/schemas/DocumentNumber'
+
+    DocumentNumber:
+      description: The cardholder's tax id, ASCII digits only (CPF or CNPJ size), unique across accounts.
+      type: string
+      pattern: '^([0-9]{11}|[0-9]{14})$'
+      example: '12345678900'
+
+    CreateTransactionRequest:
+      type: object
+      additionalProperties: false
+      required: [account_id, operation_type_id, amount]
+      properties:
+        account_id:
+          description: Id of an existing account.
+          type: integer
+          format: int64
+          minimum: 1
+        operation_type_id:
+          $ref: '#/components/schemas/OperationTypeId'
+        amount:
+          description: |
+            Positive amount with at most 2 decimal places (trailing zeros
+            count, so `10.500` is rejected). Exponent notation and strings
+            are rejected. The server applies the sign.
+          type: number
+          exclusiveMinimum: 0
+          multipleOf: 0.01
+          example: 50.00
+
+    Transaction:
+      type: object
+      required: [transaction_id, account_id, operation_type_id, amount, event_date]
+      properties:
+        transaction_id:
+          type: integer
+          format: int64
+          minimum: 1
+        account_id:
+          type: integer
+          format: int64
+          minimum: 1
+        operation_type_id:
+          $ref: '#/components/schemas/OperationTypeId'
+        amount:
+          description: Signed amount, always written with exactly 2 decimal places.
+          type: number
+          multipleOf: 0.01
+          example: -50.00
+        event_date:
+          description: When the server recorded the transaction, in UTC.
+          type: string
+          format: date-time
+
+    OperationTypeId:
+      description: |
+        `1` normal purchase, `2` purchase with installments, `3` withdrawal
+        (all stored negative), `4` credit voucher (stored positive).
+      type: integer
+      enum: [1, 2, 3, 4]
+
+    Problem:
+      description: RFC 9457 problem details. `type` is always `about:blank` and `title` is the HTTP status text.
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          description: What went wrong. A 500 never reveals its cause.
+          type: string
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Optional key that makes a retry safe. Without it every request
+        creates a new transaction. Keys are global and never expire. An empty
+        or repeated header is `422`.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[!-~]+$'
+      example: 4f8a1c2e-order-42
+
+  headers:
+    Location:
+      description: Path of the created (or replayed) resource.
+      schema:
+        type: string
+      example: /accounts/1
+
+  responses:
+    BadRequest:
+      description: The body is not valid JSON, has an unknown field or holds more than one JSON value.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Bad Request
+            status: 400
+            detail: 'malformed request body: json: unknown field "document"'
+    PayloadTooLarge:
+      description: The body is larger than 1 MiB.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Request Entity Too Large
+            status: 413
+            detail: request body exceeds 1048576 bytes
+    InternalServerError:
+      description: An unexpected error; the cause is logged, never returned.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: an unexpected error occurred

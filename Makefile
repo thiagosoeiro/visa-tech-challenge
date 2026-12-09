@@ -1,6 +1,7 @@
 MODULE    := github.com/thiagosoeiro/visa-tech-challenge
 COVER_MIN := 90
 PROFILE   := coverage.out
+REDOCLY   := redocly/cli:1.34.5
 
 # Go tools exit non-zero on a module without packages; this lets the gates
 # run (with a notice) before the first package exists.
@@ -8,7 +9,7 @@ GO_PACKAGES = $(shell go list ./... 2>/dev/null)
 on_packages = $(if $(GO_PACKAGES),$(1),echo "$@: no Go packages yet, skipped")
 
 .DEFAULT_GOAL := help
-.PHONY: help fmt fmt-check vet lint test cover-check check build up down e2e
+.PHONY: help fmt fmt-check vet lint test cover-check check build up down e2e openapi-lint
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -44,3 +45,7 @@ down: ## Stop and remove the stack's containers
 
 e2e: ## Run the end-to-end tests against a fresh stack, torn down afterwards
 	@sh scripts/e2e.sh
+
+# MSYS_NO_PATHCONV keeps Git Bash on Windows from rewriting the container paths.
+openapi-lint: ## Lint api/openapi.yaml with a pinned Redocly CLI image
+	@MSYS_NO_PATHCONV=1 docker run --rm -v "$(CURDIR)/api:/spec" -w /spec $(REDOCLY) lint --config redocly.yaml openapi.yaml
