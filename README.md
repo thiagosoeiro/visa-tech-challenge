@@ -199,7 +199,7 @@ The challenge statement leaves some points open. These are the choices made, in 
 
 - **The server sets the event date**, at creation, in UTC. Clients don't send it.
 - **Amounts are sent positive.** Zero, negative, more than 2 decimal places (even `10.500`), exponent notation (`1e2`) or a string (`"10.00"`) is rejected with `422`.
-- **Document numbers** are required, digits only, 11 or 14 long (CPF or CNPJ size), and unique; a duplicate is `409`.
+- **Document numbers** are required, digits only, 11 or 14 long (an individual or a company), and unique; a duplicate is `409`.
 - **The idempotency fingerprint** covers the command (account, operation type, amount in cents), not the raw body, so whitespace or key order don't make a request different.
 - **Unknown JSON fields are rejected** with `400`, to catch client typos.
 - **Request bodies are limited to 1 MiB**; larger ones get `413`.
