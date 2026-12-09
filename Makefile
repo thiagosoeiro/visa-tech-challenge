@@ -11,7 +11,7 @@ on_packages = $(if $(GO_PACKAGES),$(1),echo "$@: no Go packages yet, skipped")
 .PHONY: help fmt fmt-check vet lint test cover-check check build up down e2e
 
 help: ## List the available targets
-	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 fmt: ## Format the code (gofmt and goimports)
 	@$(call on_packages,golangci-lint fmt)
