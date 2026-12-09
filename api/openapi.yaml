@@ -252,7 +252,7 @@ components:
           $ref: '#/components/schemas/DocumentNumber'
 
     DocumentNumber:
-      description: The cardholder's tax id, ASCII digits only (CPF or CNPJ size), unique across accounts.
+      description: The cardholder's national tax identifier, ASCII digits only (11 for an individual, 14 for a company), unique across accounts.
       type: string
       pattern: '^([0-9]{11}|[0-9]{14})$'
       example: '12345678900'
