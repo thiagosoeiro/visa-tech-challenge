@@ -144,6 +144,8 @@ func TestCreateAccountFailures(t *testing.T) {
 		{"malformed JSON", `{"document_number": `, nil, http.StatusBadRequest, "malformed"},
 		{"empty body", ``, nil, http.StatusBadRequest, "empty"},
 		{"unknown field", `{"document_number": "12345678900", "name": "x"}`, nil, http.StatusBadRequest, "unknown field"},
+		{"JSON array instead of an object", `[{"document_number": "12345678900"}]`, nil, http.StatusBadRequest, "JSON object"},
+		{"JSON string instead of an object", `"12345678900"`, nil, http.StatusBadRequest, "JSON object"},
 		{"more than one JSON value", `{"document_number": "12345678900"} {}`, nil, http.StatusBadRequest, "single JSON value"},
 		{"oversized body", `{"document_number": "` + strings.Repeat("1", 1<<20) + `"}`, nil, http.StatusRequestEntityTooLarge, "1048576 bytes"},
 	}

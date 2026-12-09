@@ -54,6 +54,9 @@ func decodeError(err error) error {
 		return fmt.Errorf("%w: body is empty", errMalformedBody)
 	}
 	if typeErr, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
+		if typeErr.Field == "" { // the body itself, not one of its fields, has the wrong type
+			return fmt.Errorf("%w: body must be a JSON object, not a JSON %s", errMalformedBody, typeErr.Value)
+		}
 		return fmt.Errorf("%w: %s cannot be a JSON %s", errInvalidField, typeErr.Field, typeErr.Value)
 	}
 	return fmt.Errorf("%w: %w", errMalformedBody, err)

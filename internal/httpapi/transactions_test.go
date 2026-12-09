@@ -143,6 +143,7 @@ func TestCreateTransactionFailures(t *testing.T) {
 		{"account id as a JSON string", `{"account_id": "1", "operation_type_id": 4, "amount": 1}`, nil, nil, http.StatusUnprocessableEntity, "account_id"},
 		{"fractional operation type id", `{"account_id": 1, "operation_type_id": 4.5, "amount": 1}`, nil, nil, http.StatusUnprocessableEntity, "operation_type_id"},
 		{"malformed JSON", `{"account_id": 1,`, nil, nil, http.StatusBadRequest, "malformed"},
+		{"JSON number instead of an object", `5`, nil, nil, http.StatusBadRequest, "JSON object"},
 		{"unknown field", `{"account_id": 1, "operation_type_id": 4, "amount": 1, "event_date": "2026-01-01"}`, nil, nil, http.StatusBadRequest, "unknown field"},
 		{"oversized body", `{"account_id": 1, "operation_type_id": 4, "amount": 1` + strings.Repeat(" ", 1<<20) + `}`, nil, nil, http.StatusRequestEntityTooLarge, "1048576 bytes"},
 		{"empty idempotency key", validTransactionBody, []string{""}, nil, http.StatusUnprocessableEntity, "invalid idempotency key"},
