@@ -53,6 +53,8 @@ func (r transactionRow) toTransaction() (ledger.Transaction, error) {
 	}, nil
 }
 
+var _ ledger.TransactionRepository = (*TransactionRepository)(nil) // satisfies the ledger port
+
 // TransactionRepository stores transactions, at most once per idempotency key.
 type TransactionRepository struct {
 	db *bun.DB
