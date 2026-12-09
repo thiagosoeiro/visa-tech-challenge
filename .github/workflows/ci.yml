@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    # ubuntu-latest ships Docker, which the testcontainers integration tests need.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Format check and vet
+        run: make fmt-check vet
+
+      # The action only installs the pinned binary; `make lint` runs it so CI
+      # and local runs share the same command and the same .golangci.yml.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15
+          install-only: true
+
+      - name: Lint
+        run: make lint
+
+      # GOFLAGS adds -race to the same `go test` command `make test` runs locally.
+      - name: Test with race detector
+        run: make test
+        env:
+          GOFLAGS: -race
+
+      - name: Coverage gate
+        run: make cover-check
