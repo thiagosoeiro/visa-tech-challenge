@@ -1,0 +1,8 @@
+# Architecture Decision Records
+
+Decisions that are hard to reverse, surprising without context and the result of a real trade-off. The process is described in [ADR-0001](0001-record-architecture-decisions.md); new records start from [template.md](template.md).
+
+| Number | Title | Status |
+|--------|-------|--------|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-go-service-stack-and-package-layout.md) | Go service stack and package layout | Accepted |
