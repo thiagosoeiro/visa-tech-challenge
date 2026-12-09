@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Brings the whole stack (PostgreSQL + API) up with one command.
+#   ./run        build and start the stack in the foreground (Ctrl+C stops it)
+#   ./run down   stop and remove the stack's containers and network
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+if ! command -v docker >/dev/null 2>&1; then
+  echo "run: docker is not installed or not on PATH" >&2
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "run: the Docker daemon is not reachable; start Docker and retry" >&2
+  exit 1
+fi
+if ! docker compose version >/dev/null 2>&1; then
+  echo "run: the docker compose plugin is required" >&2
+  exit 1
+fi
+
+case "${1:-up}" in
+  up) exec docker compose up --build ;;
+  down) exec docker compose down --remove-orphans ;;
+  *)
+    echo "usage: ./run [up|down]" >&2
+    exit 2
+    ;;
+esac

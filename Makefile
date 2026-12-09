@@ -8,7 +8,7 @@ GO_PACKAGES = $(shell go list ./... 2>/dev/null)
 on_packages = $(if $(GO_PACKAGES),$(1),echo "$@: no Go packages yet, skipped")
 
 .DEFAULT_GOAL := help
-.PHONY: help fmt fmt-check vet lint test cover-check check build
+.PHONY: help fmt fmt-check vet lint test cover-check check build up down
 
 help: ## List the available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -35,3 +35,9 @@ check: fmt-check vet lint test cover-check ## Run every quality gate
 
 build: ## Build the binaries into bin/
 	@$(call on_packages,go build -o bin/ ./...)
+
+up: ## Build and start the stack (PostgreSQL + API) in the foreground
+	@./run
+
+down: ## Stop and remove the stack's containers
+	@./run down
