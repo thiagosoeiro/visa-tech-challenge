@@ -176,7 +176,7 @@ Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem det
 
 | Status | When | Example `detail` |
 |--------|------|------------------|
-| `400` | Malformed JSON, unknown field, more than one JSON value, or a path id that is not a positive integer | `malformed request body: json: unknown field "document"` |
+| `400` | Malformed JSON, a body that is not a JSON object, unknown field, more than one JSON value, or a path id that is not a positive integer | `malformed request body: json: unknown field "document"` |
 | `404` | `GET` of an account that does not exist, or an unknown route | `find account 999: account not found` |
 | `409` | Document number already taken | `create account: document number already taken` |
 | `413` | Body larger than 1 MiB | `request body exceeds 1048576 bytes` |
