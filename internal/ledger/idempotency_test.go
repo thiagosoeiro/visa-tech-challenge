@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -30,6 +31,7 @@ func TestParseIdempotencyKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ledger.ParseIdempotencyKey(tt.input)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParseIdempotencyKey(%q) error = %v, want %v", tt.input, err, tt.wantErr)
@@ -46,6 +48,7 @@ func TestParseIdempotencyKey(t *testing.T) {
 }
 
 func TestIdempotencyErrorsAreDistinct(t *testing.T) {
+	t.Parallel()
 	if errors.Is(ledger.ErrIdempotencyKeyReused, ledger.ErrInvalidIdempotencyKey) ||
 		errors.Is(ledger.ErrInvalidIdempotencyKey, ledger.ErrIdempotencyKeyReused) {
 		t.Error("ErrIdempotencyKeyReused and ErrInvalidIdempotencyKey must not match each other")

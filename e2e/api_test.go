@@ -87,6 +87,7 @@ type response struct {
 }
 
 func TestAccounts(t *testing.T) {
+	t.Parallel()
 	doc := newDocumentNumber()
 
 	created := post(t, "/accounts", fmt.Sprintf(`{"document_number":%q}`, doc), nil)
@@ -101,6 +102,7 @@ func TestAccounts(t *testing.T) {
 	}
 
 	t.Run("get returns the created account", func(t *testing.T) {
+		t.Parallel()
 		got := get(t, fmt.Sprintf("/accounts/%d", acc.AccountID))
 		requireStatus(t, got, http.StatusOK)
 		var fetched account
@@ -111,16 +113,19 @@ func TestAccounts(t *testing.T) {
 	})
 
 	t.Run("duplicate document number is a conflict", func(t *testing.T) {
+		t.Parallel()
 		dup := post(t, "/accounts", fmt.Sprintf(`{"document_number":%q}`, doc), nil)
 		requireProblem(t, dup, http.StatusConflict)
 	})
 
 	t.Run("unknown account is not found", func(t *testing.T) {
+		t.Parallel()
 		requireProblem(t, get(t, "/accounts/9223372036854775807"), http.StatusNotFound)
 	})
 }
 
 func TestTransactionPerOperationType(t *testing.T) {
+	t.Parallel()
 	accountID := createAccount(t)
 
 	tests := []struct {
@@ -136,6 +141,7 @@ func TestTransactionPerOperationType(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			resp := post(t, "/transactions", transactionBody(accountID, tt.operationTypeID, tt.amount), nil)
 			requireStatus(t, resp, http.StatusCreated)
 			tx := decodeTransaction(t, resp)
@@ -153,6 +159,7 @@ func TestTransactionPerOperationType(t *testing.T) {
 }
 
 func TestIdempotentTransaction(t *testing.T) {
+	t.Parallel()
 	accountID := createAccount(t)
 	key := map[string]string{"Idempotency-Key": fmt.Sprintf("e2e-%d", runID)}
 	body := transactionBody(accountID, 1, "50")
@@ -164,6 +171,7 @@ func TestIdempotentTransaction(t *testing.T) {
 	}
 
 	t.Run("replay returns the same transaction", func(t *testing.T) {
+		t.Parallel()
 		replay := post(t, "/transactions", body, key)
 		requireStatus(t, replay, http.StatusCreated)
 		if got := replay.header.Get("Idempotent-Replayed"); got != "true" {
@@ -180,12 +188,14 @@ func TestIdempotentTransaction(t *testing.T) {
 	})
 
 	t.Run("same key with different content is rejected", func(t *testing.T) {
+		t.Parallel()
 		resp := post(t, "/transactions", transactionBody(accountID, 1, "51"), key)
 		requireProblem(t, resp, http.StatusUnprocessableEntity)
 	})
 }
 
 func TestValidation(t *testing.T) {
+	t.Parallel()
 	accountID := createAccount(t)
 
 	tests := []struct {
@@ -204,6 +214,7 @@ func TestValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			requireProblem(t, post(t, tt.path, tt.body, nil), http.StatusUnprocessableEntity)
 		})
 	}

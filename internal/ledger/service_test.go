@@ -115,6 +115,7 @@ func mustKey(t *testing.T, text string) *ledger.IdempotencyKey {
 }
 
 func TestServiceCreateAccount(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		document string
@@ -130,6 +131,7 @@ func TestServiceCreateAccount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			service, accounts, _ := newTestService(t)
 			accounts.err = tt.repoErr
 
@@ -148,6 +150,7 @@ func TestServiceCreateAccount(t *testing.T) {
 }
 
 func TestServiceGetAccount(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		id      int64
@@ -160,6 +163,7 @@ func TestServiceGetAccount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			service, accounts, _ := newTestService(t)
 			accounts.err = tt.repoErr
 
@@ -175,6 +179,7 @@ func TestServiceGetAccount(t *testing.T) {
 }
 
 func TestServiceCreateTransaction(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		cmd        ledger.CreateTransactionCommand
@@ -196,6 +201,7 @@ func TestServiceCreateTransaction(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			service, _, transactions := newTestService(t)
 			transactions.err = tt.repoErr
 
@@ -227,6 +233,7 @@ func TestServiceCreateTransaction(t *testing.T) {
 }
 
 func TestServiceCreateTransactionIdempotency(t *testing.T) {
+	t.Parallel()
 	first := ledger.CreateTransactionCommand{AccountID: 1, OperationTypeID: 1, Amount: "50.00"}
 	tests := []struct {
 		name         string
@@ -244,6 +251,7 @@ func TestServiceCreateTransactionIdempotency(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			service, _, transactions := newTestService(t)
 			original, err := service.CreateTransaction(t.Context(), first, mustKey(t, "key-1"))
 			if err != nil || original.Replayed {
@@ -277,6 +285,7 @@ func TestServiceCreateTransactionIdempotency(t *testing.T) {
 }
 
 func TestServiceCreateTransactionWithoutKeyStoresNoFingerprint(t *testing.T) {
+	t.Parallel()
 	service, _, transactions := newTestService(t)
 	cmd := ledger.CreateTransactionCommand{AccountID: 1, OperationTypeID: 1, Amount: "1"}
 	for range 2 {

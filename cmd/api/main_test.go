@@ -6,6 +6,7 @@ import (
 )
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		env     map[string]string
@@ -30,6 +31,7 @@ func TestLoadConfig(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := loadConfig(func(key string) string { return tt.env[key] })
 			if !errors.Is(err, tt.wantErr) || got != tt.want {
 				t.Errorf("loadConfig() = %+v, %v; want %+v, %v", got, err, tt.want, tt.wantErr)

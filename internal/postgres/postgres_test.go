@@ -17,6 +17,7 @@ import (
 )
 
 func TestOpenRejectsMalformedDSNWithoutLeakingIt(t *testing.T) {
+	t.Parallel()
 	const secret = "s3cret"
 	_, err := postgres.Open(t.Context(), "postgres://ledger:"+secret+"@localhost:notaport/ledger")
 	if err == nil {
@@ -28,6 +29,7 @@ func TestOpenRejectsMalformedDSNWithoutLeakingIt(t *testing.T) {
 }
 
 func TestOpenFailsWhenTheServerIsUnreachable(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	// Port 1 (tcpmux) has no PostgreSQL listening on any developer or CI machine.
@@ -38,6 +40,7 @@ func TestOpenFailsWhenTheServerIsUnreachable(t *testing.T) {
 }
 
 func TestMigrateAppliesOnAFreshDatabaseAndASecondRunIsANoOp(t *testing.T) {
+	t.Parallel()
 	db := newDatabase(t)
 
 	for run := 1; run <= 2; run++ {
@@ -57,6 +60,7 @@ func TestMigrateAppliesOnAFreshDatabaseAndASecondRunIsANoOp(t *testing.T) {
 }
 
 func TestMigrateIsSafeToRunConcurrently(t *testing.T) {
+	t.Parallel()
 	dsn := newDatabaseDSN(t)
 
 	// One pool per runner, like service instances starting at the same time.
@@ -78,6 +82,7 @@ func TestMigrateIsSafeToRunConcurrently(t *testing.T) {
 }
 
 func TestMigrateFailsOnAClosedDatabase(t *testing.T) {
+	t.Parallel()
 	db := newDatabase(t)
 	if err := db.Close(); err != nil {
 		t.Fatalf("Close() error = %v", err)
@@ -88,6 +93,7 @@ func TestMigrateFailsOnAClosedDatabase(t *testing.T) {
 }
 
 func TestOperationTypesTableMatchesTheDomain(t *testing.T) {
+	t.Parallel()
 	db := newMigratedDatabase(t)
 
 	type row struct {
@@ -116,6 +122,7 @@ const (
 )
 
 func TestSchemaConstraints(t *testing.T) {
+	t.Parallel()
 	db := newMigratedDatabase(t)
 	fingerprint := strings.Repeat("a", 64)
 	mustExec(t, db, "INSERT INTO accounts (id, document_number) VALUES (1, '12345678900')")
@@ -142,6 +149,7 @@ func TestSchemaConstraints(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := db.ExecContext(t.Context(), tt.query, tt.args...)
 			if got := sqlState(err); got != tt.wantState {
 				t.Errorf("SQLSTATE = %q (err %v), want %q", got, err, tt.wantState)

@@ -53,6 +53,7 @@ func mustKey(t *testing.T, text string) *ledger.IdempotencyKey {
 var eventDate = time.Date(2026, 12, 9, 13, 45, 30, 123456789, time.FixedZone("BRT", -3*60*60))
 
 func TestTransactionRepositoryCreateWithoutKey(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	tx := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 5075, eventDate)
 
@@ -82,6 +83,7 @@ func TestTransactionRepositoryCreateWithoutKey(t *testing.T) {
 }
 
 func TestTransactionRepositoryCreateWithKeyThenReplay(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	tx := mustTransaction(t, f.account.ID, ledger.Withdrawal, 12345, eventDate)
 	key := mustKey(t, "order-42")
@@ -106,6 +108,7 @@ func TestTransactionRepositoryCreateWithKeyThenReplay(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			again, replayed, fingerprint, err := f.repo.Create(t.Context(), tt.tx, key, tt.tx.Fingerprint())
 			if err != nil {
 				t.Fatalf("Create() error = %v", err)
@@ -118,6 +121,7 @@ func TestTransactionRepositoryCreateWithKeyThenReplay(t *testing.T) {
 }
 
 func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	wantDate := time.Date(2026, 12, 9, 16, 45, 30, 123456000, time.UTC)
 	tests := []struct {
@@ -130,6 +134,7 @@ func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			tx := mustTransaction(t, f.account.ID, tt.opType, 999999, eventDate)
 			key := mustKey(t, fmt.Sprintf("round-trip-%d", tt.opType))
 
@@ -163,6 +168,7 @@ func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 }
 
 func TestTransactionRepositoryCreateConcurrentReplays(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	tx := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 100, eventDate)
 	key := mustKey(t, "same-key-for-everyone")
@@ -212,6 +218,7 @@ func TestTransactionRepositoryCreateConcurrentReplays(t *testing.T) {
 }
 
 func TestTransactionRepositoryErrors(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	unknownAccount := mustTransaction(t, f.account.ID+1, ledger.NormalPurchase, 100, eventDate)
 	valid := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 100, eventDate)
@@ -254,6 +261,7 @@ func TestTransactionRepositoryErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := tt.call()
 			if err == nil {
 				t.Fatal("error = nil, want an error")
@@ -272,6 +280,7 @@ func TestTransactionRepositoryErrors(t *testing.T) {
 }
 
 func TestTransactionRepositoryRejectsACorruptStoredOperationType(t *testing.T) {
+	t.Parallel()
 	f := newTransactionFixture(t)
 	mustExec(t, f.db, "INSERT INTO operation_types (id, description) VALUES (9, 'Unknown')")
 	mustExec(t, f.db, `INSERT INTO transactions (account_id, operation_type_id, amount, event_date, idempotency_key, request_fingerprint)

@@ -18,6 +18,7 @@ func mustDocumentNumber(t *testing.T, text string) ledger.DocumentNumber {
 }
 
 func TestAccountRepositoryCreateThenFindByID(t *testing.T) {
+	t.Parallel()
 	repo := postgres.NewAccountRepository(newMigratedDatabase(t))
 	document := mustDocumentNumber(t, "12345678900")
 
@@ -39,6 +40,7 @@ func TestAccountRepositoryCreateThenFindByID(t *testing.T) {
 }
 
 func TestAccountRepositoryCreateAssignsDistinctIDs(t *testing.T) {
+	t.Parallel()
 	repo := postgres.NewAccountRepository(newMigratedDatabase(t))
 
 	individual, err := repo.Create(t.Context(), mustDocumentNumber(t, "12345678900"))
@@ -55,6 +57,7 @@ func TestAccountRepositoryCreateAssignsDistinctIDs(t *testing.T) {
 }
 
 func TestAccountRepositoryErrors(t *testing.T) {
+	t.Parallel()
 	db := newMigratedDatabase(t)
 	repo := postgres.NewAccountRepository(db)
 	taken := mustDocumentNumber(t, "12345678900")
@@ -95,6 +98,7 @@ func TestAccountRepositoryErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := tt.call()
 			if err == nil {
 				t.Fatal("error = nil, want an error")
@@ -113,6 +117,7 @@ func TestAccountRepositoryErrors(t *testing.T) {
 }
 
 func TestAccountRepositoryRejectsACorruptStoredDocumentNumber(t *testing.T) {
+	t.Parallel()
 	db := newMigratedDatabase(t)
 	mustExec(t, db, "INSERT INTO accounts (id, document_number) VALUES (7, '123')")
 

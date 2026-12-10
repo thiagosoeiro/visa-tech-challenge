@@ -14,6 +14,7 @@ import (
 )
 
 func TestNewServerSetsEveryTimeout(t *testing.T) {
+	t.Parallel()
 	srv := httpapi.NewServer(http.NotFoundHandler(), slog.New(slog.DiscardHandler))
 
 	timeouts := map[string]time.Duration{
@@ -76,6 +77,7 @@ func startServing(ctx context.Context, t *testing.T, handler http.Handler, drain
 }
 
 func TestServeDrainsInFlightRequestsOnShutdown(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	started, release := make(chan struct{}), make(chan struct{})
 	request, served := startServing(ctx, t, slowHandler(started, release), 5*time.Second)
@@ -98,6 +100,7 @@ func TestServeDrainsInFlightRequestsOnShutdown(t *testing.T) {
 }
 
 func TestServeGivesUpWhenTheDrainTimesOut(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	started, release := make(chan struct{}), make(chan struct{})
 	defer close(release)
@@ -115,6 +118,7 @@ func TestServeGivesUpWhenTheDrainTimesOut(t *testing.T) {
 }
 
 func TestServeReportsAListenerFailure(t *testing.T) {
+	t.Parallel()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatalf("listen: %v", err)
