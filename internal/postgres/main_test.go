@@ -43,6 +43,9 @@ func runTests(m *testing.M) int {
 		tcpostgres.WithUsername("ledger"),
 		tcpostgres.WithPassword("ledger"),
 		tcpostgres.BasicWaitStrategies(),
+		// Parallel tests each open their own pool, and the concurrency tests
+		// open many connections at once; the default 100 runs out.
+		testcontainers.WithCmdArgs("-c", "max_connections=500"),
 	)
 	defer func() {
 		if err := testcontainers.TerminateContainer(container); err != nil {
