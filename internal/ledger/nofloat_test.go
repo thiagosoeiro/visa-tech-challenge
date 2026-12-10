@@ -13,6 +13,7 @@ import (
 // floating point in the domain: no float types and no float literals in any
 // Go file of this package, tests included.
 func TestPackageHasNoFloatingPoint(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatalf("list package files: %v", err)

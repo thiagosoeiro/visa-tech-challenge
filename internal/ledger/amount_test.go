@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseAmount(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		text    string
@@ -43,6 +44,7 @@ func TestParseAmount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ledger.ParseAmount(tt.text)
 
 			if tt.wantErr != nil {
@@ -65,6 +67,7 @@ func TestParseAmount(t *testing.T) {
 }
 
 func TestAmountString(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		amount ledger.Amount
 		want   string
@@ -80,6 +83,7 @@ func TestAmountString(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.amount.String(); got != tt.want {
 				t.Fatalf("Amount(%d).String() = %q, want %q", int64(tt.amount), got, tt.want)
 			}
@@ -88,6 +92,7 @@ func TestAmountString(t *testing.T) {
 }
 
 func TestParseAmountRoundTripNormalizesToCents(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		text string
 		want string
@@ -101,6 +106,7 @@ func TestParseAmountRoundTripNormalizesToCents(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.text, func(t *testing.T) {
+			t.Parallel()
 			amount, err := ledger.ParseAmount(tt.text)
 			if err != nil {
 				t.Fatalf("ParseAmount(%q) unexpected error: %v", tt.text, err)

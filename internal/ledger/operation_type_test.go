@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseOperationType(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name            string
 		id              int64
@@ -28,6 +29,7 @@ func TestParseOperationType(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ledger.ParseOperationType(tt.id)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParseOperationType(%d) error = %v, want %v", tt.id, err, tt.wantErr)
@@ -43,6 +45,7 @@ func TestParseOperationType(t *testing.T) {
 }
 
 func TestOperationTypeSignedAmount(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		opType ledger.OperationType
@@ -58,6 +61,7 @@ func TestOperationTypeSignedAmount(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			if got := tt.opType.SignedAmount(tt.amount); got != tt.want {
 				t.Errorf("%s.SignedAmount(%d) = %d, want %d", tt.opType.Description(), tt.amount, got, tt.want)
 			}
@@ -66,6 +70,7 @@ func TestOperationTypeSignedAmount(t *testing.T) {
 }
 
 func TestOperationTypesListsEveryTypeInIDOrder(t *testing.T) {
+	t.Parallel()
 	want := []ledger.OperationType{
 		ledger.NormalPurchase,
 		ledger.PurchaseWithInstallments,

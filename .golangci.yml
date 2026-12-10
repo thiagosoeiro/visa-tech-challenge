@@ -15,6 +15,7 @@ linters:
     - gosec         # security issues (SQL built from strings, weak randomness, unsafe file modes)
     - misspell      # typos in comments, messages and docs
     - nilnil        # forbids the ambiguous `return nil, nil`
+    - paralleltest  # every test and subtest calls t.Parallel, so shared state shows up
     - revive        # Go style: naming, exported docs, error strings
     - rowserrcheck  # rows.Err() must be checked after iterating query results
     - sqlclosecheck # sql.Rows and sql.Stmt must be closed

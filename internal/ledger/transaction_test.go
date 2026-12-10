@@ -9,6 +9,7 @@ import (
 )
 
 func TestNewTransaction(t *testing.T) {
+	t.Parallel()
 	saoPaulo := time.FixedZone("UTC-3", -3*60*60)
 	eventDate := time.Date(2026, 12, 9, 10, 30, 0, 0, saoPaulo)
 
@@ -32,6 +33,7 @@ func TestNewTransaction(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ledger.NewTransaction(tt.accountID, tt.opType, tt.amount, eventDate)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("NewTransaction() error = %v, want %v", err, tt.wantErr)
@@ -56,6 +58,7 @@ func TestNewTransaction(t *testing.T) {
 }
 
 func TestNewTransactionNormalizesEventDateToUTC(t *testing.T) {
+	t.Parallel()
 	local := time.Date(2026, 12, 9, 21, 0, 0, 0, time.FixedZone("UTC-3", -3*60*60))
 
 	got, err := ledger.NewTransaction(1, ledger.NormalPurchase, 100, local)
@@ -71,6 +74,7 @@ func TestNewTransactionNormalizesEventDateToUTC(t *testing.T) {
 }
 
 func TestTransactionFingerprint(t *testing.T) {
+	t.Parallel()
 	eventDate := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 	mustTransaction := func(accountID int64, opType ledger.OperationType, amount ledger.Amount) ledger.Transaction {
 		t.Helper()
@@ -83,6 +87,7 @@ func TestTransactionFingerprint(t *testing.T) {
 	base := mustTransaction(1, ledger.NormalPurchase, 12345)
 
 	t.Run("deterministic and SHA-256 hex", func(t *testing.T) {
+		t.Parallel()
 		again := mustTransaction(1, ledger.NormalPurchase, 12345)
 		again.ID = 99
 		again.EventDate = eventDate.Add(time.Hour)
@@ -106,6 +111,7 @@ func TestTransactionFingerprint(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run("differs by "+tt.name, func(t *testing.T) {
+			t.Parallel()
 			if base.Fingerprint() == tt.other.Fingerprint() {
 				t.Errorf("Fingerprint() equal for %+v and %+v", base, tt.other)
 			}

@@ -8,6 +8,7 @@ import (
 )
 
 func TestParseDocumentNumber(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		input   string
@@ -33,6 +34,7 @@ func TestParseDocumentNumber(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got, err := ledger.ParseDocumentNumber(tt.input)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("ParseDocumentNumber(%q) error = %v, want %v", tt.input, err, tt.wantErr)
@@ -49,6 +51,7 @@ func TestParseDocumentNumber(t *testing.T) {
 }
 
 func TestAccountErrorsAreDistinctSentinels(t *testing.T) {
+	t.Parallel()
 	sentinels := []error{ledger.ErrInvalidDocumentNumber, ledger.ErrAccountNotFound, ledger.ErrDocumentNumberTaken}
 	for i, err := range sentinels {
 		wrapped := errors.Join(errors.New("adapter context"), err)
@@ -61,6 +64,7 @@ func TestAccountErrorsAreDistinctSentinels(t *testing.T) {
 }
 
 func TestAccountKeepsItsDocumentNumber(t *testing.T) {
+	t.Parallel()
 	doc, err := ledger.ParseDocumentNumber("12345678900")
 	if err != nil {
 		t.Fatalf("ParseDocumentNumber: %v", err)

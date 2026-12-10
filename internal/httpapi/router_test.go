@@ -111,6 +111,7 @@ func mustDocument(t *testing.T, text string) ledger.DocumentNumber {
 }
 
 func TestCreateAccount(t *testing.T) {
+	t.Parallel()
 	stub := &stubLedger{account: ledger.Account{ID: 7, DocumentNumber: mustDocument(t, "12345678900")}}
 
 	rec := serve(t, stub, newRequest(http.MethodPost, "/accounts", `{"document_number": "12345678900"}`))
@@ -130,6 +131,7 @@ func TestCreateAccount(t *testing.T) {
 }
 
 func TestCreateAccountFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		body       string
@@ -151,6 +153,7 @@ func TestCreateAccountFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			stub := &stubLedger{err: tt.serviceErr}
 
 			rec := serve(t, stub, newRequest(http.MethodPost, "/accounts", tt.body))
@@ -164,6 +167,7 @@ func TestCreateAccountFailures(t *testing.T) {
 }
 
 func TestUnexpectedErrorDetailIsGeneric(t *testing.T) {
+	t.Parallel()
 	stub := &stubLedger{err: errors.New("pq: password authentication failed")}
 
 	rec := serve(t, stub, newRequest(http.MethodPost, "/accounts", `{"document_number": "12345678900"}`))
@@ -174,6 +178,7 @@ func TestUnexpectedErrorDetailIsGeneric(t *testing.T) {
 }
 
 func TestPanicIsRecoveredAsProblem(t *testing.T) {
+	t.Parallel()
 	stub := &stubLedger{panics: true}
 
 	rec := serve(t, stub, newRequest(http.MethodPost, "/accounts", `{"document_number": "12345678900"}`))
@@ -182,6 +187,7 @@ func TestPanicIsRecoveredAsProblem(t *testing.T) {
 }
 
 func TestGetAccount(t *testing.T) {
+	t.Parallel()
 	stub := &stubLedger{account: ledger.Account{ID: 7, DocumentNumber: mustDocument(t, "12345678900")}}
 
 	rec := serve(t, stub, newRequest(http.MethodGet, "/accounts/7", ""))
@@ -198,6 +204,7 @@ func TestGetAccount(t *testing.T) {
 }
 
 func TestGetAccountFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		path       string
@@ -214,6 +221,7 @@ func TestGetAccountFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			stub := &stubLedger{err: tt.serviceErr}
 
 			rec := serve(t, stub, newRequest(http.MethodGet, tt.path, ""))
@@ -227,6 +235,7 @@ func TestGetAccountFailures(t *testing.T) {
 }
 
 func TestUnknownRouteIsProblem(t *testing.T) {
+	t.Parallel()
 	rec := serve(t, &stubLedger{}, newRequest(http.MethodGet, "/nowhere", ""))
 
 	assertProblem(t, rec, http.StatusNotFound, "no route")

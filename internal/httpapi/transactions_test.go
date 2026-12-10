@@ -23,6 +23,7 @@ func storedTransaction(amount ledger.Amount) ledger.CreateTransactionResult {
 }
 
 func TestCreateTransaction(t *testing.T) {
+	t.Parallel()
 	stub := &stubLedger{result: storedTransaction(12345)}
 
 	rec := serve(t, stub, newRequest(http.MethodPost, "/transactions", validTransactionBody))
@@ -50,6 +51,7 @@ func TestCreateTransaction(t *testing.T) {
 }
 
 func TestCreateTransactionRendersAmountWithTwoDecimals(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		amount ledger.Amount
 		want   string
@@ -61,6 +63,7 @@ func TestCreateTransactionRendersAmountWithTwoDecimals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
 			rec := serve(t, &stubLedger{result: storedTransaction(tt.amount)},
 				newRequest(http.MethodPost, "/transactions", validTransactionBody))
 
@@ -72,6 +75,7 @@ func TestCreateTransactionRendersAmountWithTwoDecimals(t *testing.T) {
 }
 
 func TestCreateTransactionPassesAmountTextVerbatim(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		body string
@@ -84,6 +88,7 @@ func TestCreateTransactionPassesAmountTextVerbatim(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			stub := &stubLedger{result: storedTransaction(1)}
 
 			serve(t, stub, newRequest(http.MethodPost, "/transactions", tt.body))
@@ -96,6 +101,7 @@ func TestCreateTransactionPassesAmountTextVerbatim(t *testing.T) {
 }
 
 func TestCreateTransactionWithIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name         string
 		replayed     bool
@@ -106,6 +112,7 @@ func TestCreateTransactionWithIdempotencyKey(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := storedTransaction(-5000)
 			result.Replayed = tt.replayed
 			stub := &stubLedger{result: result}
@@ -128,6 +135,7 @@ func TestCreateTransactionWithIdempotencyKey(t *testing.T) {
 }
 
 func TestCreateTransactionFailures(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name       string
 		body       string
@@ -163,6 +171,7 @@ func TestCreateTransactionFailures(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			stub := &stubLedger{err: tt.serviceErr}
 			req := newRequest(http.MethodPost, "/transactions", tt.body)
 			for _, key := range tt.keys {
