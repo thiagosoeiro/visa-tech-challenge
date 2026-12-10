@@ -122,7 +122,6 @@ func TestTransactionRepositoryCreateWithKeyThenReplay(t *testing.T) {
 
 func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 	t.Parallel()
-	f := newTransactionFixture(t)
 	wantDate := time.Date(2026, 12, 9, 16, 45, 30, 123456000, time.UTC)
 	tests := []struct {
 		name       string
@@ -135,6 +134,7 @@ func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			f := newTransactionFixture(t) // its own account: a credit must not touch the other case's debit
 			tx := mustTransaction(t, f.account.ID, tt.opType, 999999, eventDate)
 			key := mustKey(t, fmt.Sprintf("round-trip-%d", tt.opType))
 
