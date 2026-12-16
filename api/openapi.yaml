@@ -49,6 +49,7 @@ paths:
               example:
                 account_id: 1
                 document_number: '12345678900'
+                balance: 0.00
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -102,6 +103,7 @@ paths:
               example:
                 account_id: 1
                 document_number: '12345678900'
+                balance: 53.45
         '400':
           description: The path id is not a positive integer.
           content:
@@ -135,7 +137,9 @@ paths:
       description: |
         Records a transaction with the sign its operation type implies:
         purchases and withdrawals are stored negative, credit vouchers
-        positive. The server sets `event_date` in UTC.
+        positive. The server sets `event_date` in UTC. The amount is added
+        to the account's balance, which never goes below zero: a debit
+        operation larger than the balance is `422` and stores nothing.
 
         With an `Idempotency-Key`, the same key and the same content
         (account, operation type and amount) answer `201` with the original
@@ -206,8 +210,10 @@ paths:
             A field is invalid: it has the wrong JSON type (a string amount
             included), the account id is not positive or names no
             account, the operation type is unknown, the amount is not a
-            positive number with at most 2 decimal places, or the
-            idempotency key is invalid or was used for a different request.
+            positive number with at most 2 decimal places, the idempotency
+            key is invalid or was used for a different request, or the
+            account's balance cannot take the amount (a debit operation above
+            it, or a credit beyond the largest balance).
           content:
             application/problem+json:
               schema:
@@ -227,6 +233,13 @@ paths:
                     title: Unprocessable Entity
                     status: 422
                     detail: idempotency key already used for a different request
+                insufficientBalance:
+                  summary: Debit operation larger than the balance
+                  value:
+                    type: about:blank
+                    title: Unprocessable Entity
+                    status: 422
+                    detail: 'create transaction: insufficient balance'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -242,7 +255,7 @@ components:
 
     Account:
       type: object
-      required: [account_id, document_number]
+      required: [account_id, document_number, balance]
       properties:
         account_id:
           type: integer
@@ -250,6 +263,15 @@ components:
           minimum: 1
         document_number:
           $ref: '#/components/schemas/DocumentNumber'
+        balance:
+          description: |
+            Sum of every amount recorded on the account, always written with
+            exactly 2 decimal places. Never negative; a new account starts at
+            `0.00`.
+          type: number
+          minimum: 0
+          multipleOf: 0.01
+          example: 53.45
 
     DocumentNumber:
       description: The cardholder's national tax identifier, ASCII digits only (11 for an individual, 14 for a company), unique across accounts.

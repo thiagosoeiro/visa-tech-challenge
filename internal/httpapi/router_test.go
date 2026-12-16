@@ -122,7 +122,7 @@ func TestCreateAccount(t *testing.T) {
 	if got := rec.Header().Get("Location"); got != "/accounts/7" {
 		t.Errorf("Location = %q, want /accounts/7", got)
 	}
-	if got, want := rec.Body.String(), `{"account_id":7,"document_number":"12345678900"}`; got != want {
+	if got, want := rec.Body.String(), `{"account_id":7,"document_number":"12345678900","balance":0.00}`; got != want {
 		t.Errorf("body = %s, want %s", got, want)
 	}
 	if stub.gotDocument != "12345678900" {
@@ -188,14 +188,14 @@ func TestPanicIsRecoveredAsProblem(t *testing.T) {
 
 func TestGetAccount(t *testing.T) {
 	t.Parallel()
-	stub := &stubLedger{account: ledger.Account{ID: 7, DocumentNumber: mustDocument(t, "12345678900")}}
+	stub := &stubLedger{account: ledger.Account{ID: 7, DocumentNumber: mustDocument(t, "12345678900"), Balance: 123405}}
 
 	rec := serve(t, stub, newRequest(http.MethodGet, "/accounts/7", ""))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body)
 	}
-	if got, want := rec.Body.String(), `{"account_id":7,"document_number":"12345678900"}`; got != want {
+	if got, want := rec.Body.String(), `{"account_id":7,"document_number":"12345678900","balance":1234.05}`; got != want {
 		t.Errorf("body = %s, want %s", got, want)
 	}
 	if stub.gotID != 7 {

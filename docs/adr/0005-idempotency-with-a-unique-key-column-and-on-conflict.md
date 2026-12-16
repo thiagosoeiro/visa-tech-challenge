@@ -1,7 +1,9 @@
 # 0005. Idempotency with a unique key column and ON CONFLICT
 
-- **Status:** Accepted
+- **Status:** Accepted, amended by [0007](0007-account-balance-stored-and-checked-under-a-row-lock.md)
 - **Date:** 2026-12-09
+
+> **Amended by ADR-0007 (2026-12-16).** Each new transaction now also locks its account row and updates its balance in the same database transaction, so the "single write per request" and "no lock" statements below no longer hold. The unique key and `ON CONFLICT` still decide replays exactly as described.
 
 ## Context
 

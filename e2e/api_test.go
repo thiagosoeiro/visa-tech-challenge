@@ -63,8 +63,9 @@ func waitUntilReady() error {
 }
 
 type account struct {
-	AccountID      int64  `json:"account_id"`
-	DocumentNumber string `json:"document_number"`
+	AccountID      int64       `json:"account_id"`
+	DocumentNumber string      `json:"document_number"`
+	Balance        json.Number `json:"balance"`
 }
 
 type transaction struct {
@@ -94,8 +95,8 @@ func TestAccounts(t *testing.T) {
 	requireStatus(t, created, http.StatusCreated)
 	var acc account
 	decode(t, created, &acc)
-	if acc.AccountID <= 0 || acc.DocumentNumber != doc {
-		t.Fatalf("created account = %+v, want a positive id and document %s", acc, doc)
+	if acc.AccountID <= 0 || acc.DocumentNumber != doc || acc.Balance != "0.00" {
+		t.Fatalf("created account = %+v, want a positive id, document %s and balance 0.00", acc, doc)
 	}
 	if want := fmt.Sprintf("/accounts/%d", acc.AccountID); created.header.Get("Location") != want {
 		t.Errorf("Location = %q, want %q", created.header.Get("Location"), want)
@@ -127,6 +128,7 @@ func TestAccounts(t *testing.T) {
 func TestTransactionPerOperationType(t *testing.T) {
 	t.Parallel()
 	accountID := createAccount(t)
+	fund(t, accountID, "200") // covers every debit below
 
 	tests := []struct {
 		name            string
@@ -161,6 +163,7 @@ func TestTransactionPerOperationType(t *testing.T) {
 func TestIdempotentTransaction(t *testing.T) {
 	t.Parallel()
 	accountID := createAccount(t)
+	fund(t, accountID, "100")
 	key := map[string]string{"Idempotency-Key": fmt.Sprintf("e2e-%d", runID)}
 	body := transactionBody(accountID, 1, "50")
 
@@ -192,6 +195,21 @@ func TestIdempotentTransaction(t *testing.T) {
 		resp := post(t, "/transactions", transactionBody(accountID, 1, "51"), key)
 		requireProblem(t, resp, http.StatusUnprocessableEntity)
 	})
+}
+
+func TestBalance(t *testing.T) {
+	t.Parallel()
+	accountID := createAccount(t)
+	fund(t, accountID, "100")
+
+	requireStatus(t, post(t, "/transactions", transactionBody(accountID, 1, "30.50"), nil), http.StatusCreated)
+	requireBalance(t, accountID, "69.50")
+
+	requireProblem(t, post(t, "/transactions", transactionBody(accountID, 3, "69.51"), nil), http.StatusUnprocessableEntity)
+	requireBalance(t, accountID, "69.50")
+
+	requireStatus(t, post(t, "/transactions", transactionBody(accountID, 3, "69.50"), nil), http.StatusCreated)
+	requireBalance(t, accountID, "0.00")
 }
 
 func TestValidation(t *testing.T) {
@@ -233,6 +251,24 @@ func createAccount(t *testing.T) int64 {
 	var acc account
 	decode(t, resp, &acc)
 	return acc.AccountID
+}
+
+// fund records a credit voucher of amount on the account, so debit
+// operations have a balance to draw from.
+func fund(t *testing.T, accountID int64, amount string) {
+	t.Helper()
+	requireStatus(t, post(t, "/transactions", transactionBody(accountID, 4, amount), nil), http.StatusCreated)
+}
+
+func requireBalance(t *testing.T, accountID int64, want string) {
+	t.Helper()
+	resp := get(t, fmt.Sprintf("/accounts/%d", accountID))
+	requireStatus(t, resp, http.StatusOK)
+	var acc account
+	decode(t, resp, &acc)
+	if acc.Balance.String() != want {
+		t.Errorf("balance = %s, want %s", acc.Balance, want)
+	}
 }
 
 // transactionBody writes the amount as a raw JSON number, exactly as given.

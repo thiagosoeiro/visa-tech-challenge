@@ -41,6 +41,8 @@ var errorStatuses = []struct {
 	{ledger.ErrUnknownOperationType, http.StatusUnprocessableEntity},
 	{ledger.ErrInvalidIdempotencyKey, http.StatusUnprocessableEntity},
 	{ledger.ErrIdempotencyKeyReused, http.StatusUnprocessableEntity},
+	{ledger.ErrInsufficientBalance, http.StatusUnprocessableEntity},
+	{ledger.ErrBalanceOutOfRange, http.StatusUnprocessableEntity},
 	// A transaction naming an unknown account is a validation failure of the
 	// request body; GET /accounts/:accountId answers 404 itself (ADR-0006).
 	{ledger.ErrAccountNotFound, http.StatusUnprocessableEntity},

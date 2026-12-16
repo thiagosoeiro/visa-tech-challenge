@@ -167,6 +167,8 @@ func TestCreateTransactionFailures(t *testing.T) {
 		{"non-positive account id", validTransactionBody, nil, ledger.ErrInvalidAccountID, http.StatusUnprocessableEntity, "invalid account id"},
 		{"unknown account", validTransactionBody, nil, ledger.ErrAccountNotFound, http.StatusUnprocessableEntity, "account not found"},
 		{"idempotency key reused", validTransactionBody, []string{"order-42"}, ledger.ErrIdempotencyKeyReused, http.StatusUnprocessableEntity, "different request"},
+		{"debit above the balance", validTransactionBody, nil, ledger.ErrInsufficientBalance, http.StatusUnprocessableEntity, "insufficient balance"},
+		{"credit beyond the largest balance", validTransactionBody, nil, ledger.ErrBalanceOutOfRange, http.StatusUnprocessableEntity, "balance out of range"},
 		{"unexpected error", validTransactionBody, nil, errors.New("deadlock detected"), http.StatusInternalServerError, "unexpected error"},
 	}
 	for _, tt := range tests {

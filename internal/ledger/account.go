@@ -1,6 +1,9 @@
 package ledger
 
-import "errors"
+import (
+	"errors"
+	"math"
+)
 
 // Lengths of a valid document number: an individual's or a company's.
 const (
@@ -18,6 +21,12 @@ var (
 	// ErrDocumentNumberTaken reports a document number that already
 	// identifies another account.
 	ErrDocumentNumberTaken = errors.New("document number already taken")
+	// ErrInsufficientBalance reports a debit operation larger than the
+	// account's balance.
+	ErrInsufficientBalance = errors.New("insufficient balance")
+	// ErrBalanceOutOfRange reports a credit that would take the balance
+	// beyond what int64 cents can hold.
+	ErrBalanceOutOfRange = errors.New("balance out of range: too large")
 )
 
 // DocumentNumber is the cardholder's national tax identifier: 11 digits for
@@ -51,9 +60,28 @@ func (d DocumentNumber) String() string {
 	return d.value
 }
 
-// Account identifies a cardholder by their document number. ID is assigned
-// when the account is stored.
+// Account identifies a cardholder by their document number and holds their
+// balance, which is never negative. ID is assigned when the account is
+// stored, and a new account starts with a zero balance.
 type Account struct {
 	ID             int64
 	DocumentNumber DocumentNumber
+	Balance        Amount
+}
+
+// Apply returns the account with a recorded transaction amount (signed by its
+// operation type) added to the balance. A debit operation larger than the
+// balance fails with ErrInsufficientBalance; a credit the balance cannot hold
+// fails with ErrBalanceOutOfRange.
+func (a Account) Apply(amount Amount) (Account, error) {
+	// With a non-negative balance, neither check can overflow: a debit adds a
+	// negative to a non-negative, and a credit is compared before adding.
+	if amount < 0 && a.Balance+amount < 0 {
+		return Account{}, ErrInsufficientBalance
+	}
+	if amount > 0 && a.Balance > math.MaxInt64-amount {
+		return Account{}, ErrBalanceOutOfRange
+	}
+	a.Balance += amount
+	return a, nil
 }

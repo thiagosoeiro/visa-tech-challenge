@@ -1,6 +1,6 @@
 # Architecture
 
-Three views of the service: how the packages depend on each other, how `POST /transactions` behaves with an `Idempotency-Key`, and the database schema. Names in the diagrams are the Go identifiers and SQL names used in the code. The words come from [GLOSSARY.md](../GLOSSARY.md).
+Three views of the service: how the packages depend on each other, how `POST /transactions` behaves with an `Idempotency-Key` and keeps the balance, and the database schema. Names in the diagrams are the Go identifiers and SQL names used in the code. The words come from [GLOSSARY.md](../GLOSSARY.md).
 
 ## Components
 
@@ -50,13 +50,13 @@ Solid arrows are calls; dotted arrows are "implements" and the wiring done once 
 
 ## `POST /transactions` with an idempotency key
 
-The handler parses the optional `Idempotency-Key` header and the body, and calls `Service.CreateTransaction`. The service parses the amount, builds the `Transaction` (the operation type gives the amount its sign) and, when there is a key, computes its `Fingerprint`: the SHA-256 of account id, operation type id and amount. `TransactionRepository.Create` then writes the row, key and fingerprint in a single `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`. When no id comes back, the key was already stored, so the repository reads that row by key and returns it as a replay together with the stored fingerprint. The service compares the two fingerprints: equal means a replay, different means the key was reused for another request ([ADR-0005](adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md)).
+The handler parses the optional `Idempotency-Key` header and the body, and calls `Service.CreateTransaction`. The service parses the amount, builds the `Transaction` (the operation type gives the amount its sign) and, when there is a key, computes its `Fingerprint`: the SHA-256 of account id, operation type id and amount. `TransactionRepository.Create` then opens one database transaction: it locks the account row (`SELECT ... FOR NO KEY UPDATE`) and writes the row, key and fingerprint with `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`. When no id comes back, the key was already stored, so the repository reads that row by key and returns it as a replay together with the stored fingerprint, leaving the balance as it is. Otherwise `Account.Apply` adds the amount to the locked balance, refusing a debit operation above it (`ErrInsufficientBalance`, which rolls the insert back), and the new balance is written ([ADR-0007](adr/0007-account-balance-stored-and-checked-under-a-row-lock.md)). The service compares the two fingerprints: equal means a replay, different means the key was reused for another request ([ADR-0005](adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md)).
 
 The four cases:
 
-- **First request:** the insert returns an id, and the client gets `201 Created` with the new transaction.
+- **First request:** the insert returns an id, the balance takes the amount, and the client gets `201 Created` with the new transaction. A debit operation above the balance gets `422 Unprocessable Entity` instead, and nothing is stored.
 - **Replay:** same key, same content. The insert does nothing, and the client gets `201 Created` with the original transaction and `Idempotent-Replayed: true`. Nothing new is stored.
-- **Concurrent duplicate:** two requests with the same key arrive together. The unique index makes the second insert wait until the first commits; it then does nothing and follows the replay path, so exactly one row exists and both clients see the same transaction. If the first insert fails and rolls back instead, the waiting insert goes ahead and stores its own row.
+- **Concurrent duplicate:** two requests with the same key arrive together. The second waits on the account lock until the first commits; its insert then does nothing and it follows the replay path, so exactly one row exists, the balance moves once and both clients see the same transaction. If the first request fails and rolls back instead, the waiting one goes ahead and stores its own row.
 - **Mismatch:** same key, different content. The stored fingerprint differs, the service returns `ErrIdempotencyKeyReused`, and the client gets `422 Unprocessable Entity`. Nothing is stored.
 
 ```mermaid
@@ -73,10 +73,13 @@ sequenceDiagram
     H->>S: CreateTransaction(cmd, k)
     S->>S: ParseAmount, NewTransaction, tx.Fingerprint() = f
     S->>R: Create(tx, k, f)
+    R->>DB: BEGIN; SELECT ... FROM accounts FOR NO KEY UPDATE
     R->>DB: INSERT ... ON CONFLICT (idempotency_key) DO NOTHING RETURNING id
 
     alt First request (k not stored yet)
         DB-->>R: id
+        R->>R: account.Apply(amount)
+        R->>DB: UPDATE accounts SET balance; COMMIT
         R-->>S: stored tx, replayed=false
         S-->>H: CreateTransactionResult{Replayed: false}
         H-->>C: 201 Created + Location
@@ -99,7 +102,7 @@ sequenceDiagram
     end
 ```
 
-The concurrent duplicate, at the database level. Request B's insert blocks on the unique index while request A's insert is still uncommitted:
+The concurrent duplicate, at the database level. Request B blocks on the account lock while request A's database transaction is still open:
 
 ```mermaid
 sequenceDiagram
@@ -107,27 +110,30 @@ sequenceDiagram
     participant B as Request B
     participant DB as PostgreSQL
 
-    par Same key k at the same moment
-        A->>DB: INSERT ... (k, f) ON CONFLICT DO NOTHING
+    par Same key k, same account, at the same moment
+        A->>DB: SELECT ... FROM accounts FOR NO KEY UPDATE
     and
-        B->>DB: INSERT ... (k, f) ON CONFLICT DO NOTHING
+        B->>DB: SELECT ... FROM accounts FOR NO KEY UPDATE
     end
-    Note over B,DB: B waits on the unique index until A's insert commits or rolls back
-    DB-->>A: id (row stored, committed)
+    Note over B,DB: B waits on the account lock until A commits or rolls back
+    A->>DB: INSERT ... (k, f) ON CONFLICT DO NOTHING
+    A->>DB: UPDATE accounts SET balance; COMMIT
     A-->>A: 201 Created
+    DB-->>B: account row, with A's balance
+    B->>DB: INSERT ... (k, f) ON CONFLICT DO NOTHING
     DB-->>B: no row (conflict, nothing inserted)
     B->>DB: SELECT ... WHERE idempotency_key = k
     DB-->>B: the row A stored
     B-->>B: 201 Created + Idempotent-Replayed: true
 ```
 
-Each request is a single statement under the default `READ COMMITTED` isolation, so there is no explicit lock, no in-progress state and no wrapping database transaction. The read after the conflict is a new statement and sees A's committed row. Requests without a key skip the `ON CONFLICT` clause and the fingerprint: every one of them is a plain insert.
+Each request is one database transaction under the default `READ COMMITTED` isolation, with no in-progress state. The account is locked before the insert because the `transactions` foreign key takes `FOR KEY SHARE` on it, and locking after the insert would deadlock two requests on one account. Each statement sees what committed before it started, so B reads A's balance and A's row. The same key sent for two different accounts takes two different locks, and the unique index settles it as [ADR-0005](adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md) describes. Requests without a key skip the `ON CONFLICT` clause and the fingerprint, and still take the account lock.
 
 ## Database schema
 
-Three tables, created by `internal/postgres/migrations/0001_create_schema.tx.up.sql`:
+Three tables, created by `internal/postgres/migrations/0001_create_schema.tx.up.sql`, with the balance added by `0002_add_account_balance.tx.up.sql`:
 
-- `accounts`: one row per cardholder, with a unique document number.
+- `accounts`: one row per cardholder, with a unique document number and a balance in cents that a check keeps at zero or above ([ADR-0007](adr/0007-account-balance-stored-and-checked-under-a-row-lock.md)).
 - `operation_types`: seeded with the four types. The Go code (`ledger.OperationTypes`) is the source of truth; the table only gives `transactions` referential integrity, and a test proves both agree ([ADR-0004](adr/0004-operation-types-code-is-the-source-of-truth.md)).
 - `transactions`: amounts are signed `bigint` cents, never zero ([ADR-0003](adr/0003-money-as-int64-cents-parsed-from-decimal-text.md)). `idempotency_key` is nullable and unique; `request_fingerprint` is stored with it, and a check constraint (`transactions_idempotency_pair_check`) makes both null or both set. `account_id` has an index for lookups by account.
 
@@ -140,6 +146,7 @@ erDiagram
         bigserial id PK
         varchar document_number UK "varchar(14), NOT NULL"
         timestamptz created_at "NOT NULL, DEFAULT now()"
+        bigint balance "cents, NOT NULL, DEFAULT 0, CHECK never negative"
     }
 
     operation_types {

@@ -14,9 +14,13 @@ type AccountRepository interface {
 }
 
 // TransactionRepository stores transactions, at most once per idempotency
-// key. With a key already stored it stores nothing and returns the stored
-// transaction with replayed set and the fingerprint stored with it. It fails
-// with ErrAccountNotFound when the transaction names no account.
+// key, and applies each new one to its account's balance (Account.Apply) in
+// the same atomic write. With a key already stored it stores nothing, leaves
+// the balance as it is and returns the stored transaction with replayed set
+// and the fingerprint stored with it. It fails with ErrAccountNotFound when
+// the transaction names no account, and with ErrInsufficientBalance or
+// ErrBalanceOutOfRange when the account cannot take the amount; a failure
+// stores nothing.
 type TransactionRepository interface {
 	Create(ctx context.Context, tx Transaction, key *IdempotencyKey, fingerprint string) (
 		stored Transaction, replayed bool, storedFingerprint string, err error)

@@ -47,8 +47,8 @@ func TestMigrateAppliesOnAFreshDatabaseAndASecondRunIsANoOp(t *testing.T) {
 		if err := postgres.Migrate(t.Context(), db); err != nil {
 			t.Fatalf("Migrate() run %d error = %v", run, err)
 		}
-		if got := appliedMigrations(t, db); !slices.Equal(got, []string{"0001"}) {
-			t.Fatalf("after run %d applied migrations = %v, want [0001]", run, got)
+		if got := appliedMigrations(t, db); !slices.Equal(got, []string{"0001", "0002"}) {
+			t.Fatalf("after run %d applied migrations = %v, want [0001 0002]", run, got)
 		}
 	}
 	for _, table := range []string{"accounts", "operation_types", "transactions"} {
@@ -76,8 +76,8 @@ func TestMigrateIsSafeToRunConcurrently(t *testing.T) {
 	if err := errors.Join(errs...); err != nil {
 		t.Fatalf("concurrent Migrate() error = %v", err)
 	}
-	if got := appliedMigrations(t, openDatabase(t, dsn)); !slices.Equal(got, []string{"0001"}) {
-		t.Errorf("applied migrations = %v, want [0001]", got)
+	if got := appliedMigrations(t, openDatabase(t, dsn)); !slices.Equal(got, []string{"0001", "0002"}) {
+		t.Errorf("applied migrations = %v, want [0001 0002]", got)
 	}
 }
 
@@ -146,6 +146,7 @@ func TestSchemaConstraints(t *testing.T) {
 		{name: "unknown account", query: insertTransaction, args: []any{999, 1, -100, nil, nil}, wantState: foreignKeyViolation},
 		{name: "unknown operation type", query: insertTransaction, args: []any{1, 5, -100, nil, nil}, wantState: foreignKeyViolation},
 		{name: "duplicate document number", query: "INSERT INTO accounts (document_number) VALUES ('12345678900')", wantState: uniqueViolation},
+		{name: "negative balance", query: "UPDATE accounts SET balance = -1 WHERE id = 1", wantState: checkViolation},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

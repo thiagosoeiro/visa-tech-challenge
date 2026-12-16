@@ -14,7 +14,7 @@ cd visa-tech-challenge
 ./run
 ```
 
-`./run` builds the image, starts PostgreSQL and the API in the foreground and serves on `http://localhost:8080`. The API applies the database migrations on start. Ctrl+C stops it; `./run down` removes the containers and network. Data is kept in the `db-data` volume between runs; `docker compose down --volumes` wipes it.
+`./run` builds the image, starts PostgreSQL and the API in the foreground and serves on `http://localhost:8080`. The API applies the database migrations on start. Ctrl+C stops it; `./run down` removes the containers and network. Data is kept in the `db-data` volume between runs; `docker compose down --volumes` wipes it. A volume from before the account balance existed, holding an account whose transactions sum below zero, fails migration 0002 on start (see [ADR-0007](docs/adr/0007-account-balance-stored-and-checked-under-a-row-lock.md)): wipe it the same way.
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -42,7 +42,7 @@ HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
 Location: /accounts/1
 
-{"account_id":1,"document_number":"12345678900"}
+{"account_id":1,"document_number":"12345678900","balance":0.00}
 ```
 
 The same document number again:
@@ -54,7 +54,9 @@ Content-Type: application/problem+json
 {"type":"about:blank","title":"Conflict","status":409,"detail":"create account: document number already taken"}
 ```
 
-### `GET /accounts/:accountId` — get an account
+### `GET /accounts/:accountId` — get an account and its balance
+
+The balance is the sum of every amount recorded on the account (2 decimal places, never negative). After the transactions in the next section, a credit of 123.45, a purchase of 50.00 and a withdrawal of 20.00:
 
 ```sh
 curl -i localhost:8080/accounts/1
@@ -64,7 +66,7 @@ curl -i localhost:8080/accounts/1
 HTTP/1.1 200 OK
 Content-Type: application/json; charset=utf-8
 
-{"account_id":1,"document_number":"12345678900"}
+{"account_id":1,"document_number":"12345678900","balance":53.45}
 ```
 
 An account that does not exist (`curl -i localhost:8080/accounts/999`):
@@ -93,23 +95,7 @@ Content-Type: application/problem+json
 | `operation_type_id` | `1` normal purchase, `2` purchase with installments, `3` withdrawal, `4` credit voucher |
 | `amount` | a **positive** JSON number with at most 2 decimal places; the server applies the sign |
 
-The response carries the signed amount (always 2 decimal places) and the `event_date` the server set, in UTC.
-
-```sh
-curl -i -X POST localhost:8080/transactions \
-  -H 'Content-Type: application/json' \
-  -d '{"account_id": 1, "operation_type_id": 1, "amount": 50.00}'
-```
-
-```http
-HTTP/1.1 201 Created
-Content-Type: application/json; charset=utf-8
-Location: /transactions/1
-
-{"transaction_id":1,"account_id":1,"operation_type_id":1,"amount":-50.00,"event_date":"2026-12-09T05:39:40.324932Z"}
-```
-
-A credit voucher keeps the amount positive:
+The response carries the signed amount (always 2 decimal places) and the `event_date` the server set, in UTC. The amount is added to the account's balance, which never goes below zero, so an account needs credit before its first debit operation. A credit voucher keeps the amount positive:
 
 ```sh
 curl -i -X POST localhost:8080/transactions \
@@ -120,9 +106,25 @@ curl -i -X POST localhost:8080/transactions \
 ```http
 HTTP/1.1 201 Created
 Content-Type: application/json; charset=utf-8
+Location: /transactions/1
+
+{"transaction_id":1,"account_id":1,"operation_type_id":4,"amount":123.45,"event_date":"2026-12-09T05:39:40.324932Z"}
+```
+
+A normal purchase is stored negative:
+
+```sh
+curl -i -X POST localhost:8080/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{"account_id": 1, "operation_type_id": 1, "amount": 50.00}'
+```
+
+```http
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
 Location: /transactions/2
 
-{"transaction_id":2,"account_id":1,"operation_type_id":4,"amount":123.45,"event_date":"2026-12-09T05:39:40.378204Z"}
+{"transaction_id":2,"account_id":1,"operation_type_id":1,"amount":-50.00,"event_date":"2026-12-09T05:39:40.378204Z"}
 ```
 
 ### The `Idempotency-Key` header
@@ -170,6 +172,21 @@ Content-Type: application/problem+json
 {"type":"about:blank","title":"Unprocessable Entity","status":422,"detail":"idempotency key already used for a different request"}
 ```
 
+A debit operation larger than the balance stores nothing:
+
+```sh
+curl -i -X POST localhost:8080/transactions \
+  -H 'Content-Type: application/json' \
+  -d '{"account_id": 1, "operation_type_id": 3, "amount": 1000}'
+```
+
+```http
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/problem+json
+
+{"type":"about:blank","title":"Unprocessable Entity","status":422,"detail":"create transaction: insufficient balance"}
+```
+
 ### Errors
 
 Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details object with `Content-Type: application/problem+json`. `type` is always `about:blank`, `title` is the HTTP status text, and `detail` says what went wrong. The full contract is in [ADR-0006](docs/adr/0006-http-error-contract-and-status-codes.md).
@@ -180,7 +197,7 @@ Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem det
 | `404` | `GET` of an account that does not exist, or an unknown route | `find account 999: account not found` |
 | `409` | Document number already taken | `create account: document number already taken` |
 | `413` | Body larger than 1 MiB | `request body exceeds 1048576 bytes` |
-| `422` | Invalid document number, amount, operation type, account (on `POST /transactions`) or idempotency key, or a key reused with different content | `invalid amount: must have at most 2 decimal places` |
+| `422` | Invalid document number, amount, operation type, account (on `POST /transactions`) or idempotency key, a key reused with different content, or a debit operation above the balance | `invalid amount: must have at most 2 decimal places` |
 | `500` | Anything unexpected; the cause is logged, never returned | `an unexpected error occurred` |
 
 ## Design summary
@@ -188,7 +205,8 @@ Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem det
 - **Layout.** `cmd/api` only wires things together (config, migrations, graceful shutdown). `internal/ledger` holds the domain and the use cases, imports only the standard library and declares the ports it needs. `internal/httpapi` is the gin transport, and `internal/postgres` holds the bun repositories and embedded migrations. Dependencies point inward. See [ADR-0002](docs/adr/0002-go-service-stack-and-package-layout.md).
 - **Money in cents.** Amounts are `int64` cents in the domain. The JSON number is read as text (`json.Number`) and parsed exactly, never through a float, and formatted back the same way. See [ADR-0003](docs/adr/0003-money-as-int64-cents-parsed-from-decimal-text.md).
 - **Sign rule.** The client always sends a positive amount; the operation type decides the sign. The Go code is the source of truth for operation types, and a seeded `operation_types` table keeps referential integrity, with a test proving both agree. See [ADR-0004](docs/adr/0004-operation-types-code-is-the-source-of-truth.md).
-- **Idempotency.** A unique, nullable `idempotency_key` column on `transactions` plus a SHA-256 request fingerprint, written in the same insert. `INSERT ... ON CONFLICT DO NOTHING` settles concurrent duplicates, with no extra table or lock. See [ADR-0005](docs/adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md).
+- **Idempotency.** A unique, nullable `idempotency_key` column on `transactions` plus a SHA-256 request fingerprint, written in the same insert. `INSERT ... ON CONFLICT DO NOTHING` settles concurrent duplicates, with no extra table. See [ADR-0005](docs/adr/0005-idempotency-with-a-unique-key-column-and-on-conflict.md).
+- **Balance.** Stored on `accounts` and changed in the same database transaction as the insert, under a lock on the account row; `Account.Apply` in the domain refuses a debit operation above it, and a check constraint backs it up. A replay leaves it untouched. See [ADR-0007](docs/adr/0007-account-balance-stored-and-checked-under-a-row-lock.md).
 - **Errors.** One table in `internal/httpapi` maps domain errors to statuses. See [ADR-0006](docs/adr/0006-http-error-contract-and-status-codes.md).
 
 Diagrams of the components, the idempotent `POST /transactions` flow and the database schema are in [docs/architecture.md](docs/architecture.md). All decisions are indexed in [docs/adr](docs/adr/README.md).
@@ -198,6 +216,7 @@ Diagrams of the components, the idempotent `POST /transactions` flow and the dat
 The challenge statement leaves some points open. These are the choices made, in plain words:
 
 - **The server sets the event date**, at creation, in UTC. Clients don't send it.
+- **The balance never goes below zero.** A debit operation larger than the balance is `422` and stores nothing; there are no credit limits yet.
 - **Amounts are sent positive.** Zero, negative, more than 2 decimal places (even `10.500`), exponent notation (`1e2`) or a string (`"10.00"`) is rejected with `422`.
 - **Document numbers** are required, digits only, 11 or 14 long (an individual or a company), and unique; a duplicate is `409`.
 - **The idempotency fingerprint** covers the command (account, operation type, amount in cents), not the raw body, so whitespace or key order don't make a request different.
@@ -232,7 +251,7 @@ Left out on purpose to keep the service proportional to the challenge. Each line
 - **Caller-scoped idempotency keys.** Without authentication there is no caller to scope by; once auth exists the unique constraint becomes `(caller_id, idempotency_key)`.
 - **Authentication and authorization.** Not asked for; next is a token at the edge (middleware in `httpapi`) and account ownership checks in the use cases.
 - **Reading and listing transactions.** The `Location` header already points at `/transactions/:id`, but only creation was required; next are `GET /transactions/:id` and a cursor-paginated list per account.
-- **Balance and limits.** Transactions are recorded without checking funds or credit limits; next is a balance per account and a rule in the use case that rejects a debit above it, under a row lock.
+- **Credit limits.** The balance floor is zero for every account; next is a per-account limit that `Account.Apply` reads instead of zero (ADR-0007).
 - **Observability.** Only structured request logs today; next are a health/readiness endpoint, Prometheus metrics and OpenTelemetry tracing.
 - **Rate limiting.** No public exposure yet; next is a per-client limit at a gateway or as gin middleware.
 - **API versioning.** One client and one version; next is a `/v1` prefix before the first breaking change.
