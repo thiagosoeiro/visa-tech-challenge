@@ -79,7 +79,9 @@ func Migrate(ctx context.Context, db *bun.DB) (err error) {
 		}
 	}()
 
-	migrator := migrate.NewMigrator(db, migrations)
+	// Recorded only after it succeeds, so a failed migration runs again on the
+	// next start instead of being skipped as applied (bun's default).
+	migrator := migrate.NewMigrator(db, migrations, migrate.WithMarkAppliedOnSuccess(true))
 	if err := migrator.Init(ctx); err != nil {
 		return fmt.Errorf("create migration tables: %w", err)
 	}

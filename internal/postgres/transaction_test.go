@@ -31,6 +31,36 @@ func newTransactionFixture(t *testing.T) transactionFixture {
 	return transactionFixture{db: db, repo: postgres.NewTransactionRepository(db), account: account}
 }
 
+// fund records a keyless credit voucher of cents on the fixture's account, so
+// debit operations have a balance to draw from.
+func (f transactionFixture) fund(t *testing.T, cents ledger.Amount) {
+	t.Helper()
+	credit := mustTransaction(t, f.account.ID, ledger.CreditVoucher, cents, eventDate)
+	if _, _, _, err := f.repo.Create(t.Context(), credit, nil, ""); err != nil {
+		t.Fatalf("fund account with %d: %v", cents, err)
+	}
+}
+
+// balance reads the fixture's account balance through the account repository.
+func (f transactionFixture) balance(t *testing.T) ledger.Amount {
+	t.Helper()
+	account, err := postgres.NewAccountRepository(f.db).FindByID(t.Context(), f.account.ID)
+	if err != nil {
+		t.Fatalf("FindByID(%d) error = %v", f.account.ID, err)
+	}
+	return account.Balance
+}
+
+// keyedRows counts the stored transactions carrying key.
+func (f transactionFixture) keyedRows(t *testing.T, key string) int {
+	t.Helper()
+	var rows int
+	if err := f.db.NewSelect().Table("transactions").ColumnExpr("count(*)").Where("idempotency_key = ?", key).Scan(t.Context(), &rows); err != nil {
+		t.Fatalf("count rows with key %q: %v", key, err)
+	}
+	return rows
+}
+
 func mustTransaction(t *testing.T, accountID int64, opType ledger.OperationType, amount ledger.Amount, eventDate time.Time) ledger.Transaction {
 	t.Helper()
 	tx, err := ledger.NewTransaction(accountID, opType, amount, eventDate)
@@ -55,6 +85,7 @@ var eventDate = time.Date(2026, 12, 9, 13, 45, 30, 123456789, time.FixedZone("BR
 func TestTransactionRepositoryCreateWithoutKey(t *testing.T) {
 	t.Parallel()
 	f := newTransactionFixture(t)
+	f.fund(t, 2*5075)
 	tx := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 5075, eventDate)
 
 	stored, replayed, _, err := f.repo.Create(t.Context(), tx, nil, tx.Fingerprint())
@@ -85,6 +116,7 @@ func TestTransactionRepositoryCreateWithoutKey(t *testing.T) {
 func TestTransactionRepositoryCreateWithKeyThenReplay(t *testing.T) {
 	t.Parallel()
 	f := newTransactionFixture(t)
+	f.fund(t, 12345)
 	tx := mustTransaction(t, f.account.ID, ledger.Withdrawal, 12345, eventDate)
 	key := mustKey(t, "order-42")
 
@@ -135,6 +167,7 @@ func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := newTransactionFixture(t) // its own account: a credit must not touch the other case's debit
+			f.fund(t, 999999)
 			tx := mustTransaction(t, f.account.ID, tt.opType, 999999, eventDate)
 			key := mustKey(t, fmt.Sprintf("round-trip-%d", tt.opType))
 
@@ -170,6 +203,7 @@ func TestTransactionRepositoryRoundTripsAmountAndEventDate(t *testing.T) {
 func TestTransactionRepositoryCreateConcurrentReplays(t *testing.T) {
 	t.Parallel()
 	f := newTransactionFixture(t)
+	f.fund(t, 100)
 	tx := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 100, eventDate)
 	key := mustKey(t, "same-key-for-everyone")
 
@@ -208,12 +242,11 @@ func TestTransactionRepositoryCreateConcurrentReplays(t *testing.T) {
 		t.Errorf("%d callers inserted, want exactly 1 and %d replays", originals, callers-1)
 	}
 
-	var rows int
-	if err := f.db.NewSelect().Table("transactions").ColumnExpr("count(*)").Scan(t.Context(), &rows); err != nil {
-		t.Fatalf("count rows: %v", err)
-	}
-	if rows != 1 {
+	if rows := f.keyedRows(t, key.String()); rows != 1 {
 		t.Errorf("%d rows stored, want 1", rows)
+	}
+	if got := f.balance(t); got != 0 {
+		t.Errorf("balance = %d, want 0: the debit applied once", got)
 	}
 }
 
@@ -290,5 +323,93 @@ func TestTransactionRepositoryRejectsACorruptStoredOperationType(t *testing.T) {
 	_, _, _, err := f.repo.Create(t.Context(), tx, mustKey(t, "corrupt"), tx.Fingerprint())
 	if err == nil || errors.Is(err, ledger.ErrUnknownOperationType) {
 		t.Errorf("Create() error = %v, want a storage error that is not the client-input sentinel", err)
+	}
+}
+
+func TestTransactionRepositoryCreateAppliesTheAmountToTheBalance(t *testing.T) {
+	t.Parallel()
+	f := newTransactionFixture(t)
+	f.fund(t, 10000)
+	debit := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 2550, eventDate)
+	key := mustKey(t, "debit-once")
+
+	for range 2 { // the second call is a replay
+		if _, _, _, err := f.repo.Create(t.Context(), debit, key, debit.Fingerprint()); err != nil {
+			t.Fatalf("Create() error = %v", err)
+		}
+	}
+
+	if got := f.balance(t); got != 7450 {
+		t.Errorf("balance = %d, want 7450: credit 10000, one debit of 2550, the replay changes nothing", got)
+	}
+}
+
+func TestTransactionRepositoryDebitAboveTheBalanceStoresNothing(t *testing.T) {
+	t.Parallel()
+	f := newTransactionFixture(t)
+	f.fund(t, 1000)
+	key := mustKey(t, "too-much")
+	tooMuch := mustTransaction(t, f.account.ID, ledger.Withdrawal, 1001, eventDate)
+
+	_, _, _, err := f.repo.Create(t.Context(), tooMuch, key, tooMuch.Fingerprint())
+
+	if !errors.Is(err, ledger.ErrInsufficientBalance) {
+		t.Fatalf("Create() error = %v, want %v", err, ledger.ErrInsufficientBalance)
+	}
+	if got := f.balance(t); got != 1000 {
+		t.Errorf("balance = %d, want 1000 untouched", got)
+	}
+	if rows := f.keyedRows(t, key.String()); rows != 0 {
+		t.Errorf("%d rows stored with the refused key, want 0", rows)
+	}
+
+	// The refused request stored nothing, so its key is free for a new one.
+	fits := mustTransaction(t, f.account.ID, ledger.Withdrawal, 1000, eventDate)
+	if _, replayed, _, err := f.repo.Create(t.Context(), fits, key, fits.Fingerprint()); err != nil || replayed {
+		t.Fatalf("Create() with the freed key: replayed %v, error %v; want a new transaction", replayed, err)
+	}
+	if got := f.balance(t); got != 0 {
+		t.Errorf("balance = %d, want 0", got)
+	}
+}
+
+func TestTransactionRepositoryConcurrentDebitsNeverOverdraw(t *testing.T) {
+	t.Parallel()
+	f := newTransactionFixture(t)
+	f.fund(t, 10000)
+	debit := mustTransaction(t, f.account.ID, ledger.NormalPurchase, 1000, eventDate)
+
+	const callers = 50
+	errs := make([]error, callers)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range callers {
+		wg.Go(func() {
+			<-start
+			_, _, _, errs[i] = f.repo.Create(t.Context(), debit, nil, "")
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	succeeded := 0
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			succeeded++
+		case !errors.Is(err, ledger.ErrInsufficientBalance):
+			t.Errorf("caller %d: Create() error = %v, want nil or %v", i, err, ledger.ErrInsufficientBalance)
+		}
+	}
+	if succeeded != 10 {
+		t.Errorf("%d debits of 1000 succeeded on a balance of 10000, want exactly 10", succeeded)
+	}
+
+	var recorded ledger.Amount
+	if err := f.db.NewSelect().Table("transactions").ColumnExpr("sum(amount)").Where("account_id = ?", f.account.ID).Scan(t.Context(), &recorded); err != nil {
+		t.Fatalf("sum amounts: %v", err)
+	}
+	if got := f.balance(t); got != 0 || got != recorded {
+		t.Errorf("balance = %d, sum of recorded amounts = %d; want both 0", got, recorded)
 	}
 }

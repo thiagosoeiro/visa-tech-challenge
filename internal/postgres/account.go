@@ -26,6 +26,7 @@ type accountRow struct {
 
 	ID             int64  `bun:"id,pk,autoincrement"`
 	DocumentNumber string `bun:"document_number,notnull"`
+	Balance        int64  `bun:"balance,notnull"`
 }
 
 // toAccount maps a stored row to the domain account.
@@ -35,7 +36,7 @@ func (r accountRow) toAccount() (ledger.Account, error) {
 		// Not wrapped: a bad stored value is a storage fault, not invalid client input.
 		return ledger.Account{}, fmt.Errorf("account %d: stored document number is invalid", r.ID)
 	}
-	return ledger.Account{ID: r.ID, DocumentNumber: document}, nil
+	return ledger.Account{ID: r.ID, DocumentNumber: document, Balance: ledger.Amount(r.Balance)}, nil
 }
 
 var _ ledger.AccountRepository = (*AccountRepository)(nil) // satisfies the ledger port

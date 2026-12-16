@@ -8,6 +8,10 @@ Records the financial operations a cardholder performs, each one tied to the car
 The record that identifies a cardholder in this service, identified by its document number.
 _Avoid_: Customer, client, user, cardholder (as an entity)
 
+**Balance**:
+The money an account holds: the sum of every amount recorded against it. It is never negative, so a debit operation larger than the balance is refused.
+_Avoid_: Funds, available amount, total
+
 **Cardholder**:
 The person or company who owns an account and performs operations.
 _Avoid_: Customer, user
